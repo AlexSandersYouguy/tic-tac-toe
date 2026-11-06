@@ -1,0 +1,58 @@
+name: Build and test
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  desktop:
+    name: ${{ matrix.os }} / ${{ matrix.dependency }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            dependency: system
+            cmake_args: -DTTT_FETCH_SFML=OFF
+          - os: ubuntu-24.04
+            dependency: source
+            cmake_args: -DTTT_USE_SYSTEM_SFML=OFF
+          - os: windows-latest
+            dependency: source
+            cmake_args: -DTTT_USE_SYSTEM_SFML=OFF
+          - os: macos-latest
+            dependency: source
+            cmake_args: -DTTT_USE_SYSTEM_SFML=OFF
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Linux dependencies
+        if: runner.os == 'Linux'
+        run: >-
+          sudo apt-get update && sudo apt-get install -y
+          libsfml-dev libx11-dev libxrandr-dev libxcursor-dev libxi-dev
+          libudev-dev libgl1-mesa-dev libfreetype-dev
+      - name: Configure
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release ${{ matrix.cmake_args }}
+      - name: Build
+        run: cmake --build build --config Release --parallel 4
+      - name: Test
+        run: ctest --test-dir build -C Release --output-on-failure
+      - name: Install
+        run: cmake --install build --prefix install --config Release
+
+  core:
+    name: Rules without SFML
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure
+        run: cmake -S . -B build -DTTT_BUILD_GUI=OFF -DCMAKE_BUILD_TYPE=Release
+      - name: Build
+        run: cmake --build build --parallel 4
+      - name: Test
+        run: ctest --test-dir build --output-on-failure
